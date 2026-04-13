@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Saint Paul Institute - Gestión de Cobranzas</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Librería para generar Excel -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .modal-active { display: flex !important; }
+        .transition-all { transition-duration: 200ms; }
+        @media print {
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body class="bg-sky-50 text-slate-900 min-h-screen p-4 md:p-8">
+
+    <!-- Header -->
+    <header class="max-w-6xl mx-auto mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl shadow-md border-b-4 border-sky-400 no-print">
+        <div class="flex items-center gap-4">
+            <div class="bg-sky-500 p-3 rounded-full text-white shadow-inner">
+                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </div>
+            <div>
+                <h1 class="text-3xl font-black text-sky-700 uppercase tracking-tight">
+                    Saint Paul <span class="text-red-600">Institute</span>
+                </h1>
+                <div class="flex items-center gap-2">
+                    <p class="text-sky-400 font-bold text-sm tracking-widest uppercase">Gestión 2026</p>
+                    <span id="status-caja" class="text-[10px] px-2 py-0.5 rounded-full font-black uppercase"></span>
+                </div>
+            </div>
+        </div>
+        <div class="flex gap-3">
+            <button id="btn-cierre" onclick="ejecutarCierreCaja()" class="bg-slate-800 hover:bg-slate-900 text-white px-6 py-3 rounded-full font-bold flex items-center gap-2 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+                CIERRE DE CAJA
+            </button>
+            <button onclick="toggleModal(true)" class="bg-red-600 hover:bg-red-700 text-white px-6 py-3 rounded-full font-bold flex items-center gap-2 transition-all shadow-lg hover:scale-105 active:scale-95">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+                NUEVO ALUMNO
+            </button>
+        </div>
+    </header>
+
+    <!-- Stats -->
+    <div class="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-6 mb-8 no-print">
+        <div class="bg-white p-6 rounded-2xl shadow-sm border-l-8 border-sky-400">
+            <p class="text-xs font-bold text-sky-500 uppercase mb-1">Pagos en <span id="stat-mes-nombre">Marzo</span></p>
+            <p id="stat-pagados" class="text-4xl font-black text-slate-800">0</p>
+        </div>
+        <div class="bg-white p-6 rounded-2xl shadow-sm border-l-8 border-red-500">
+            <p class="text-xs font-bold text-red-500 uppercase mb-1">Deudores en Curso</p>
+            <p id="stat-deudores" class="text-4xl font-black text-slate-800">0</p>
+        </div>
+        <div class="bg-white p-6 rounded-2xl shadow-sm border-l-8 border-slate-300">
+            <p class="text-xs font-bold text-slate-400 uppercase mb-1">Recaudación Mensual</p>
+            <p id="stat-recaudacion" class="text-3xl font-black text-slate-800">$0</p>
+        </div>
+    </div>
+
+    <!-- Filtros y Tabla -->
+    <div class="max-w-6xl mx-auto bg-white rounded-3xl shadow-xl overflow-hidden border border-sky-100 no-print">
+        <div class="p-6 bg-sky-600 space-y-4">
+            <div class="flex flex-col md:flex-row gap-4">
+                <div class="relative flex-1">
+                    <input type="text" id="search-input" placeholder="Buscar por nombre..." class="w-full pl-10 pr-4 py-3 rounded-xl bg-sky-700/30 border border-sky-400 text-white placeholder:text-sky-200 focus:outline-none" oninput="renderAlumnos()">
+                    <svg class="absolute left-3 top-3.5 text-sky-200" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                </div>
+                <select id="filter-curso" class="bg-white text-sky-700 font-bold px-4 py-3 rounded-xl focus:ring-4 focus:ring-sky-300 outline-none" onchange="renderAlumnos()">
+                    <option value="Todos">Todos los Cursos</option>
+                </select>
+                <select id="mes-select" class="bg-white text-sky-700 font-bold px-4 py-3 rounded-xl focus:ring-4 focus:ring-sky-300 outline-none" onchange="updateMonth()">
+                    <option value="3">Mes: Marzo</option>
+                    <option value="4">Mes: Abril</option>
+                    <option value="5">Mes: Mayo</option>
+                    <option value="6">Mes: Junio</option>
+                    <option value="7">Mes: Julio</option>
+                    <option value="8">Mes: Agosto</option>
+                    <option value="9">Mes: Septiembre</option>
+                    <option value="10">Mes: Octubre</option>
+                    <option value="11">Mes: Noviembre</option>
+                    <option value="12">Mes: Diciembre</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left">
+                <thead>
+                    <tr class="bg-slate-50 text-slate-400 text-[10px] uppercase font-black tracking-widest border-b">
+                        <th class="px-8 py-4">Alumno / Curso</th>
+                        <th class="px-8 py-4">Matrícula</th>
+                        <th class="px-8 py-4">Estado Cuota</th>
+                        <th class="px-8 py-4 text-right">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody id="alumnos-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Modal Registro -->
+    <div id="modal-alumno" class="hidden fixed inset-0 bg-sky-900/60 backdrop-blur-sm items-center justify-center p-4 z-50 no-print">
+        <div class="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden border-t-8 border-red-600">
+            <form id="form-alumno" class="p-8 space-y-5">
+                <h2 class="text-2xl font-black text-sky-800 uppercase">Ficha de Alumno</h2>
+                <div class="grid grid-cols-2 gap-4">
+                    <input required type="text" id="input-nombre" placeholder="Nombre" class="w-full bg-slate-50 border p-3 rounded-xl font-bold outline-none">
+                    <input required type="text" id="input-apellido" placeholder="Apellido" class="w-full bg-slate-50 border p-3 rounded-xl font-bold outline-none">
+                </div>
+                <div>
+                    <label class="text-[10px] font-black text-slate-400 uppercase">Curso Asignado</label>
+                    <select id="input-curso" class="w-full bg-slate-50 border p-3 rounded-xl font-bold outline-none mt-1"></select>
+                </div>
+                <div class="flex items-center gap-3 p-4 bg-sky-50 rounded-2xl border border-sky-100">
+                    <input type="checkbox" id="input-inscripcion" class="w-5 h-5 accent-sky-600">
+                    <label for="input-inscripcion" class="text-sm font-bold text-sky-800">Matrícula pagada</label>
+                </div>
+                <div class="flex gap-4 pt-2">
+                    <button type="button" onclick="toggleModal(false)" class="flex-1 py-4 font-black text-slate-400 uppercase text-xs">Cerrar</button>
+                    <button type="submit" class="flex-1 py-4 bg-sky-600 text-white rounded-2xl font-black shadow-lg uppercase text-xs">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="max-w-6xl mx-auto mt-12 py-8 border-t border-sky-200 text-center text-[10px] font-bold text-slate-400 uppercase tracking-widest no-print">
+        Saint Paul Institute • Ciclo Lectivo 2026 • Lunes a Jueves 17:00 a 20:30hs
+    </footer>
+
+    <script>
+        // --- Configuración ---
+        const CURSOS = [
+            "1st Children", "2nd Children", "3rd Children",
+            "1st Juniors", "2nd Juniors", "3rd Juniors",
+            "4th Seniors", "5th Seniors", "6th Seniors"
+        ];
+        
+        const mesesNombres = {
+            3: 'Marzo', 4: 'Abril', 5: 'Mayo', 6: 'Junio', 7: 'Julio',
+            8: 'Agosto', 9: 'Septiembre', 10: 'Octubre', 11: 'Noviembre', 12: 'Diciembre'
+        };
+
+        let alumnos = JSON.parse(localStorage.getItem('saint_paul_v2026_pro')) || [];
+        let mesActual = parseInt(document.getElementById('mes-select').value);
+
+        // --- Inicialización de Selectores ---
+        const cursoSelectFilter = document.getElementById('filter-curso');
+        const cursoSelectInput = document.getElementById('input-curso');
+
+        CURSOS.forEach(c => {
+            const opt1 = new Option(c, c);
+            const opt2 = new Option(c, c);
+            cursoSelectFilter.add(opt1);
+            cursoSelectInput.add(opt2);
+        });
+
+        // --- Gestión de Horarios ---
+        function verificarHorarioCaja() {
+            const ahora = new Date();
+            const dia = ahora.getDay(); // 0=Dom, 1=Lun... 4=Jue, 5=Vie, 6=Sab
+            const hora = ahora.getHours();
+            const minutos = ahora.getMinutes();
+            const horaDecimal = hora + (minutos / 60);
+
+            const esDiaLaboral = dia >= 1 && dia <= 4; // Lunes a Jueves
+            const esHorarioLaboral = horaDecimal >= 17 && horaDecimal <= 20.5; // 17:00 a 20:30
+
+            const statusEl = document.getElementById('status-caja');
+            const btnCierre = document.getElementById('btn-cierre');
+
+            if (esDiaLaboral && esHorarioLaboral) {
+                statusEl.innerText = "CAJA ABIERTA";
+                statusEl.className = "text-[10px] px-2 py-0.5 rounded-full font-black uppercase bg-green-100 text-green-600";
+                btnCierre.disabled = false;
+            } else {
+                statusEl.innerText = "CAJA CERRADA";
+                statusEl.className = "text-[10px] px-2 py-0.5 rounded-full font-black uppercase bg-slate-200 text-slate-500";
+                btnCierre.disabled = true;
+            }
+        }
+
+        // --- Funciones de Cierre y Excel ---
+        function ejecutarCierreCaja() {
+            const fechaHoy = new Date().toLocaleDateString();
+            const cobrosHoy = [];
+
+            alumnos.forEach(alumno => {
+                Object.keys(alumno.pagos).forEach(mes => {
+                    const pago = alumno.pagos[mes];
+                    if (pago.fecha === fechaHoy) {
+                        cobrosHoy.push({
+                            'Fecha': pago.fecha,
+                            'Alumno': `${alumno.apellido.toUpperCase()}, ${alumno.nombre}`,
+                            'Curso': alumno.curso,
+                            'Mes Abonado': mesesNombres[mes],
+                            'Monto': pago.monto,
+                            'Mora Aplicada': pago.recargo ? 'SÍ (10%)' : 'NO'
+                        });
+                    }
+                });
+            });
+
+            if (cobrosHoy.length === 0) {
+                alert("No se registraron cobros en el día de hoy.");
+                return;
+            }
+
+            const totalRecaudado = cobrosHoy.reduce((acc, curr) => acc + curr.Monto, 0);
+            
+            // Crear el libro de Excel
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.json_to_sheet(cobrosHoy);
+
+            // Añadir fila de totales al final
+            XLSX.utils.sheet_add_aoa(ws, [
+                [],
+                ['TOTAL DEL DÍA', '', '', '', totalRecaudado]
+            ], { origin: -1 });
+
+            XLSX.utils.book_append_sheet(wb, ws, "Cierre de Caja");
+
+            // Generar archivo
+            const nombreArchivo = `Cierre_Caja_${fechaHoy.replace(/\//g, '-')}.xlsx`;
+            XLSX.writeFile(wb, nombreArchivo);
+        }
+
+        // --- Funciones de Interfaz ---
+        function toggleModal(show) {
+            document.getElementById('modal-alumno').classList.toggle('hidden', !show);
+            if(show) document.getElementById('input-nombre').focus();
+        }
+
+        function updateMonth() {
+            mesActual = parseInt(document.getElementById('mes-select').value);
+            document.getElementById('stat-mes-nombre').innerText = mesesNombres[mesActual];
+            renderAlumnos();
+        }
+
+        document.getElementById('form-alumno').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const nuevo = {
+                id: Date.now(),
+                nombre: document.getElementById('input-nombre').value.trim(),
+                apellido: document.getElementById('input-apellido').value.trim(),
+                curso: document.getElementById('input-curso').value,
+                inscripcionPagada: document.getElementById('input-inscripcion').checked,
+                pagos: {}
+            };
+            alumnos.push(nuevo);
+            save();
+            toggleModal(false);
+            e.target.reset();
+        });
+
+        function registrarPago(id) {
+            const ahora = new Date();
+            const diaDelMes = ahora.getDate();
+            const recargo = diaDelMes > 10 ? 0.10 : 0;
+            const base = 5000;
+            
+            alumnos = alumnos.map(a => {
+                if(a.id === id) {
+                    a.pagos[mesActual] = {
+                        monto: base * (1 + recargo),
+                        fecha: ahora.toLocaleDateString(),
+                        recargo: recargo > 0
+                    };
+                }
+                return a;
+            });
+            save();
+        }
+
+        function imprimirRecibo(id) {
+            const a = alumnos.find(x => x.id === id);
+            const p = a.pagos[mesActual];
+            if(!p) return;
+
+            const printWindow = window.open('', '_blank');
+            printWindow.document.write(`
+                <html>
+                <head>
+                    <title>Recibo - ${a.apellido}</title>
+                    <style>
+                        body { font-family: sans-serif; padding: 40px; color: #333; }
+                        .recibo { border: 2px solid #000; padding: 20px; max-width: 600px; margin: auto; position: relative; }
+                        .header { display: flex; justify-content: space-between; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 20px; }
+                        .title { font-size: 24px; font-weight: 900; color: #0369a1; }
+                        .item { margin: 10px 0; font-size: 16px; }
+                        .total { font-size: 20px; font-weight: bold; margin-top: 20px; text-align: right; border-top: 1px solid #ccc; padding-top: 10px; }
+                        .watermark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-30deg); font-size: 80px; color: rgba(0,0,0,0.05); font-weight: 900; pointer-events: none; }
+                        @media print { .no-print { display: none; } }
+                    </style>
+                </head>
+                <body>
+                    <div class="recibo">
+                        <div class="watermark">SAINT PAUL</div>
+                        <div class="header">
+                            <div>
+                                <div class="title">SAINT PAUL INSTITUTE</div>
+                                <div>Enseñanza de Idioma Inglés</div>
+                            </div>
+                            <div style="text-align: right">
+                                <b>RECIBO DE PAGO</b><br>
+                                Fecha: ${p.fecha}
+                            </div>
+                        </div>
+                        <div class="item"><b>Alumno:</b> ${a.apellido.toUpperCase()}, ${a.nombre}</div>
+                        <div class="item"><b>Curso:</b> ${a.curso}</div>
+                        <div class="item"><b>Concepto:</b> Cuota Mes de ${mesesNombres[mesActual]} 2026</div>
+                        <div class="item"><b>Estado Matrícula:</b> ${a.inscripcionPagada ? 'Al día' : 'Pendiente'}</div>
+                        
+                        <div class="total">
+                            TOTAL ABONADO: $${p.monto.toLocaleString()}
+                            ${p.recargo ? '<div style="font-size: 12px; color: red;">Incluye 10% de recargo por mora</div>' : ''}
+                        </div>
+                        <div style="margin-top: 40px; display: flex; justify-content: space-between; font-size: 12px;">
+                            <div>__________________________<br>Firma y Sello</div>
+                            <div>Número de Control: ${a.id.toString().slice(-6)}</div>
+                        </div>
+                    </div>
+                    <p class="no-print" style="text-align:center; margin-top: 20px;">
+                        <button onclick="window.print()">Imprimir Ahora</button>
+                    </p>
+                </body>
+                </html>
+            `);
+            printWindow.document.close();
+        }
+
+        function toggleMatricula(id) {
+            alumnos = alumnos.map(a => a.id === id ? {...a, inscripcionPagada: !a.inscripcionPagada} : a);
+            save();
+        }
+
+        function eliminar(id) {
+            if(confirm("¿Eliminar alumno?")) {
+                alumnos = alumnos.filter(a => a.id !== id);
+                save();
+            }
+        }
+
+        function save() {
+            localStorage.setItem('saint_paul_v2026_pro', JSON.stringify(alumnos));
+            renderAlumnos();
+        }
+
+        function renderAlumnos() {
+            const body = document.getElementById('alumnos-body');
+            const search = document.getElementById('search-input').value.toLowerCase();
+            const cursoFiltro = cursoSelectFilter.value;
+            body.innerHTML = '';
+
+            let counts = { pagados: 0, recaudado: 0 };
+
+            const filtrados = alumnos.filter(a => {
+                const matchNombre = `${a.nombre} ${a.apellido}`.toLowerCase().includes(search);
+                const matchCurso = cursoFiltro === "Todos" || a.curso === cursoFiltro;
+                return matchNombre && matchCurso;
+            }).sort((a,b) => a.apellido.localeCompare(b.apellido));
+
+            filtrados.forEach(a => {
+                const p = a.pagos[mesActual];
+                if(p) { counts.pagados++; counts.recaudado += p.monto; }
+
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-sky-50 transition-colors";
+                tr.innerHTML = `
+                    <td class="px-8 py-4">
+                        <div class="font-bold text-slate-700">${a.apellido.toUpperCase()}, ${a.nombre}</div>
+                        <div class="text-[10px] text-sky-500 font-black uppercase tracking-widest">${a.curso}</div>
+                    </td>
+                    <td class="px-8 py-4">
+                        <button onclick="toggleMatricula(${a.id})" class="text-[10px] font-black px-3 py-1 rounded-full ${a.inscripcionPagada ? 'bg-sky-100 text-sky-600' : 'bg-red-50 text-red-600'}">
+                            ${a.inscripcionPagada ? 'PAGADA' : 'PENDIENTE'}
+                        </button>
+                    </td>
+                    <td class="px-8 py-4">
+                        ${p ? `
+                            <div>
+                                <span class="bg-green-100 text-green-700 text-[10px] font-black px-2 py-0.5 rounded uppercase">Pagado</span>
+                                <div class="text-sm font-bold mt-1">$${p.monto.toLocaleString()}</div>
+                            </div>
+                        ` : `
+                            <span class="text-red-500 font-black text-[10px] uppercase">Deuda</span>
+                        `}
+                    </td>
+                    <td class="px-8 py-4 text-right">
+                        <div class="flex justify-end gap-2">
+                            ${!p ? `
+                                <button onclick="registrarPago(${a.id})" class="bg-sky-600 text-white px-4 py-2 rounded-lg text-[10px] font-black uppercase hover:bg-sky-700">Cobrar</button>
+                            ` : `
+                                <button onclick="imprimirRecibo(${a.id})" class="bg-slate-800 text-white px-4 py-2 rounded-lg text-[10px] font-black uppercase flex items-center gap-1">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg> Recibo
+                                </button>
+                            `}
+                            <button onclick="eliminar(${a.id})" class="text-slate-300 hover:text-red-500 p-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><line x1="10" y1="11" x2="10" y2="17"/></svg>
+                            </button>
+                        </div>
+                    </td>
+                `;
+                body.appendChild(tr);
+            });
+
+            document.getElementById('stat-pagados').innerText = counts.pagados;
+            document.getElementById('stat-deudores').innerText = filtrados.length - counts.pagados;
+            document.getElementById('stat-recaudacion').innerText = '$' + counts.recaudado.toLocaleString();
+        }
+
+        // Intervalo para chequear horario cada minuto
+        setInterval(verificarHorarioCaja, 60000);
+
+        document.addEventListener('DOMContentLoaded', () => {
+            verificarHorarioCaja();
+            renderAlumnos();
+        });
+    </script>
+</body>
+</html>
